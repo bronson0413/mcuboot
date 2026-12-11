@@ -2463,7 +2463,12 @@ impl Images {
         // set the "stored" security counter to a fixed value.
         c::set_security_counter(0, 30);
 
-        let result = c::boot_go(&mut flash, &self.areadesc, None, None, true);
+        let result = if Caps::RamLoad.present() {
+            let ram = RamBlock::new(self.ram.total - RAM_LOAD_ADDR, RAM_LOAD_ADDR);
+            ram.invoke(|| c::boot_go(&mut flash, &self.areadesc, None, None, true))
+        } else {
+            c::boot_go(&mut flash, &self.areadesc, None, None, true)
+        };
 
         if result.success() {
             warn!("Successful boot when it did not suppose to happen!");
