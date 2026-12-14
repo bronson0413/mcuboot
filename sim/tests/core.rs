@@ -13,6 +13,7 @@ use bootsim::{
     ImagesBuilder,
     Images,
     NO_DEPS,
+    PRIMARY_BUILD_NUM,
     REV_DEPS,
     testlog,
     ImageManipulation
@@ -78,6 +79,8 @@ sim_test!(wrong_load_addr, make_bad_secondary_slot_image(ImageManipulation::Wron
 sim_test!(status_write_fails_complete, make_image(&NO_DEPS, true), run_with_status_fails_complete());
 sim_test!(status_write_fails_with_reset, make_image(&NO_DEPS, true), run_with_status_fails_with_reset());
 sim_test!(downgrade_prevention, make_image(&REV_DEPS, true), run_nodowngrade());
+sim_test!(build_number_newer, make_image_with_build_number(PRIMARY_BUILD_NUM + 1), run_build_number_compare(true));
+sim_test!(build_number_older, make_image_with_build_number(PRIMARY_BUILD_NUM - 1), run_build_number_compare(false));
 
 sim_test!(direct_xip_first, make_no_upgrade_image(&NO_DEPS, ImageManipulation::None), run_direct_xip());
 #[cfg(not(feature = "check-load-addr"))]

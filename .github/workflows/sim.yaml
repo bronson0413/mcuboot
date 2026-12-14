@@ -109,6 +109,7 @@ jobs:
         - "sig-ecdsa-mbedtls enc-ec256-mbedtls validate-primary-slot"
         - "sig-ecdsa-mbedtls enc-aes256-ec256 validate-primary-slot"
         - "sig-rsa validate-primary-slot overwrite-only downgrade-prevention"
+        - "sig-rsa validate-primary-slot overwrite-only downgrade-prevention version-cmp-build-number,sig-rsa validate-primary-slot direct-xip version-cmp-build-number,sig-rsa validate-primary-slot ram-load version-cmp-build-number"
         - "sig-rsa validate-primary-slot ram-load"
         - "sig-rsa enc-rsa validate-primary-slot ram-load"
         - "sig-rsa validate-primary-slot direct-xip"

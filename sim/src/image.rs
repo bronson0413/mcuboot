@@ -43,6 +43,7 @@ use crate::{
 use crate::caps::Caps;
 use crate::depends::{
     BoringDep,
+    BuildNumDep,
     Depender,
     DepTest,
     DepType,
@@ -589,6 +590,32 @@ impl ImagesBuilder {
                 maximal(32784), &ram, &dep,  ImageManipulation::None, security_cnt);
             let upgrades = install_image(&mut flash, &self.areadesc, &slots, 1,
                 maximal(41928), &ram, &dep, ImageManipulation::None, security_cnt.map(|v| v + 1));
+            OneImage {
+                slots,
+                primaries,
+                upgrades,
+            }}).collect();
+        Images {
+            flash,
+            areadesc: self.areadesc,
+            images,
+            total_count: None,
+            ram: self.ram,
+        }
+    }
+
+    /// Build images whose versions only differ in the build number, and mark
+    /// the secondary slots for upgrade.
+    pub fn make_image_with_build_number(self, secondary_build_num: u32) -> Images {
+        let mut flash = self.flash;
+        let ram = self.ram.clone(); // TODO: Avoid this clone.
+        let images = self.slots.into_iter().enumerate().map(|(image_num, slots)| {
+            let dep = BuildNumDep::new(image_num, secondary_build_num);
+            let primaries = install_image(&mut flash, &self.areadesc, &slots, 0,
+                maximal(32784), &ram, &dep, ImageManipulation::None, Some(0));
+            let upgrades = install_image(&mut flash, &self.areadesc, &slots, 1,
+                maximal(41928), &ram, &dep, ImageManipulation::None, Some(0));
+            mark_upgrade(&mut flash, &slots[1]);
             OneImage {
                 slots,
                 primaries,
@@ -2407,6 +2434,77 @@ impl Images {
         }
 
         return false;
+    }
+
+    /// Test that the build number is only used to compare image versions
+    /// when the bootloader is configured to do so.  The images are made by
+    /// `make_image_with_build_number`, and `newer` tells whether the secondary
+    /// slot has the higher build number.
+    pub fn run_build_number_compare(&self, newer: bool) -> bool {
+        let use_build_num = cfg!(feature = "version-cmp-build-number");
+        let mut flash = self.flash.clone();
+        let mut fails = 0;
+
+        if Caps::DirectXip.present() {
+            // The slot with the highest version is booted, and the primary
+            // slot wins if the versions are equal.
+            let result = c::boot_go(&mut flash, &self.areadesc, None, None, true);
+            let resp = if let Some(resp) = result.resp() {
+                resp
+            } else {
+                error!("Boot didn't return a valid result");
+                return true;
+            };
+            let expected = if use_build_num && newer { FlashId::Image1 } else { FlashId::Image0 };
+            if let Some((offset, _, dev_id)) = self.areadesc.find(expected) {
+                if offset != resp.image_off as usize || dev_id != resp.flash_dev_id {
+                    warn!("Booted from the wrong slot, expected {:?}", expected);
+                    fails += 1;
+                }
+            } else {
+                panic!("Unable to find slot {:?}", expected);
+            }
+        } else if Caps::RamLoad.present() {
+            // As with direct-xip, the image with the highest version is loaded.
+            let ram = RamBlock::new(self.ram.total - RAM_LOAD_ADDR, RAM_LOAD_ADDR);
+            let result = ram.invoke(|| c::boot_go(&mut flash, &self.areadesc, None,
+                                                  None, true));
+            if !result.success() {
+                error!("Failed to execute ram-load");
+                return true;
+            }
+            for image in &self.images {
+                let src = if use_build_num && newer { &image.upgrades } else { &image.primaries };
+                let place = self.ram.lookup(&image.slots[0]);
+                let ram_image = ram.borrow_part(place.offset as usize - RAM_LOAD_ADDR as usize,
+                    place.size as usize);
+                let src_sz = src.size();
+                if src_sz > ram_image.len() || ram_image[0..src_sz] != src.plain[0..src_sz] {
+                    warn!("Loaded the wrong image into ram");
+                    fails += 1;
+                }
+            }
+        } else {
+            // The secondary slot is marked for upgrade.  The upgrade is only
+            // refused by the downgrade prevention, if the secondary slot has
+            // a lower version.
+            if !c::boot_go(&mut flash, &self.areadesc, None, None, false).success() {
+                warn!("Failed first boot");
+                fails += 1;
+            }
+            let rejected = Caps::DowngradePrevention.present() && use_build_num && !newer;
+            let expected = if rejected { 0 } else { 1 };
+            if !self.verify_images(&flash, 0, expected) {
+                warn!("Wrong image in the primary slot, expected slot {}", expected);
+                fails += 1;
+            }
+        }
+
+        if fails > 0 {
+            error!("Error testing build number comparison");
+        }
+
+        fails > 0
     }
 
     /// Test the split ram-loading.

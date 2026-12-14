@@ -55,6 +55,49 @@ impl Depender for BoringDep {
     }
 }
 
+/// Images whose versions only differ in the build number.  The primary slot
+/// gets `PRIMARY_BUILD_NUM`, and the secondary slot gets the given build
+/// number.
+pub struct BuildNumDep {
+    number: usize,
+    secondary_build_num: u32,
+}
+
+/// The build number of the image in the primary slot for `BuildNumDep`.
+pub const PRIMARY_BUILD_NUM: u32 = 5;
+
+impl BuildNumDep {
+    pub fn new(number: usize, secondary_build_num: u32) -> BuildNumDep {
+        BuildNumDep {
+            number,
+            secondary_build_num,
+        }
+    }
+}
+
+impl Depender for BuildNumDep {
+    fn my_version(&self, _offset: usize, slot: usize) -> ImageVersion {
+        ImageVersion {
+            major: self.number as u8 * 20,
+            minor: 0,
+            revision: 1,
+            build_num: if slot == 0 {
+                PRIMARY_BUILD_NUM
+            } else {
+                self.secondary_build_num
+            },
+        }
+    }
+
+    fn my_deps(&self, _offset: usize, _slot: usize) -> Vec<ImageVersion> {
+        vec![]
+    }
+
+    fn other_id(&self) -> u8 {
+        0
+    }
+}
+
 /// An individual test of the dependency mechanism describes one of the
 /// possibilities for the dependency information for each image, and what
 /// the expected outcome is.

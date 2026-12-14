@@ -96,6 +96,9 @@ direct-xip = []
 # Check (in software) against version downgrades.
 downgrade-prevention = []
 
+# Take the build number into account when comparing image versions.
+version-cmp-build-number = []
+
 # Support images with 16-byte maximum write alignment value.
 max-align-16 = []
 

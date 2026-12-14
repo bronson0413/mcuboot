@@ -25,6 +25,7 @@ pub use crate::{
         DepType,
         UpgradeInfo,
         NO_DEPS,
+        PRIMARY_BUILD_NUM,
         REV_DEPS,
     },
     image::{
